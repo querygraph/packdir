@@ -3,7 +3,7 @@ title: "packdir: a million small files in a few thousand SQLite archives"
 date: 2026-11-01
 author: "Alexy Khrabrov, with Claude as co-author"
 slug: "packdir"
-canonical_url: "https://firstpair.press/packdir/"
+canonical_url: "https://querygraph.ai/packdir/"
 tags:
   - sqlite
   - turso
@@ -123,3 +123,21 @@ diff -r mytree check
 ```
 
 The [manual](https://firstpair.org/books/packdir/) has the rest: every command, the format, the engine rules, and what isn't known yet. packdir is Apache 2.0, at [github.com/querygraph/packdir](https://github.com/querygraph/packdir).
+
+## Update, 2026-12-02: clones
+
+Since this post, packdir has learned to keep APFS clones, and its database layer has its own manual.
+
+On APFS, `cp -c` and Finder's Duplicate make a clone: a second file that shares the first one's blocks until either is written. A plain copy loses that. Each clone becomes a full copy, and the space doubles. Photo libraries are full of them: one application's previews cloned into another's folder, or the same preview shared by two catalogs.
+
+```sh
+packdir pack-tree photos packed --clones
+```
+
+With `--clones`, `pack-tree` reads each file's APFS clone ID and refcount before packing. Files that share a clone ID form a group. One member holds the bytes, and every other member is a reference to it, in its own container or another, at the cost of a row. Files with identical bytes that were not clones stay separate: only real clones are kept as clones.
+
+`unpack-tree` puts them back as clones. It restores every file that holds data first, then makes each clone with `clonefile` from its original's restored file. A clone whose destination can't clone, on another volume or another file system, gets its original's bytes instead and is counted as copied.
+
+A reference is safe against changes to its original. Before anything changes or removes an original, its clones get its bytes as rows of their own. `verify` checks every clone against its original's SHA-256. A container that holds clones is marked `unison-packdir/2`, so a build from before clones refuses it instead of missing members, and containers without clones stay as they were. The manual has a recipe for bringing clones back with stock `sqlite3` and `cp -c`, with no packdir installed.
+
+The database layer under packdir, firstpair-tursolite, moved to 0.2.0 and has a manual of its own, [Tursolite](https://firstpair.org/books/tursolite/). The same layer now serves [DNG Compare](https://firstpair.org/books/dng-compare/)'s archives.
